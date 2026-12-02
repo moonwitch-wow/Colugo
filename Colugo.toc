@@ -1,0 +1,23 @@
+## Interface: 16001, 120100, 120105
+## Title: Colugo
+## Author: MoonWitch
+## Notes: Personal UI utilities, chat setup, slash commands, and click-cast profiles
+## Version: 1.0.0
+## SavedVariables: ColugoDB
+## SavedVariablesPerCharacter: ColugoCharDB
+
+core.lua
+modules\cvars.lua
+modules\slashcommands.lua
+modules\chat.lua
+modules\clickbindings.lua
+modules\sparkles.lua
+modules\alts.lua
+modules\mail.lua
+modules\fishing.lua
+modules\loot.lua
+modules\tracking.lua
+modules\popups.lua
+modules\invites.lua
+modules\spellranks.lua
+modules\vendor.lua
