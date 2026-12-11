@@ -37,7 +37,12 @@ local function startLooting()
 	end
 
 	-- Respect user's auto-loot setting (only fast-loot when auto-loot is enabled)
-	local autoLoot = C_CVar and C_CVar.GetCVarBool and C_CVar.GetCVarBool('autoLootDefault')
+	local autoLoot
+	if C_CVar and C_CVar.GetCVarBool then
+		autoLoot = C_CVar.GetCVarBool('autoLootDefault')
+	elseif GetCVarBool then
+		autoLoot = GetCVarBool('autoLootDefault')
+	end
 	if autoLoot == false then
 		return
 	end

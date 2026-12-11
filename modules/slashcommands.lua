@@ -18,6 +18,11 @@ end)
 
 -- Clear currently visible chat frame
 addon:RegisterSlash('/clear', function()
+	if SELECTED_CHAT_FRAME and SELECTED_CHAT_FRAME:IsVisible() then
+		SELECTED_CHAT_FRAME:Clear()
+		return
+	end
+
 	for _, frameName in ipairs(CHAT_FRAMES) do
 		local frame = _G[frameName]
 		if frame and frame:IsVisible() then
@@ -81,12 +86,20 @@ addon:RegisterSlash('/complete', function(msg)
 		return
 	end
 
+	local isCompleted
 	if C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted then
-		if C_QuestLog.IsQuestFlaggedCompleted(questID) then
-			addon:Print('Quest', questID, 'is', '|cff08bc06COMPLETE|r')
-		else
-			addon:Print('Quest', questID, 'is', '|cffff4444NOT complete|r')
-		end
+		isCompleted = C_QuestLog.IsQuestFlaggedCompleted(questID)
+	elseif IsQuestFlaggedCompleted then
+		isCompleted = IsQuestFlaggedCompleted(questID)
+	else
+		addon:Print('Quest completion API is not available on this client.')
+		return
+	end
+
+	if isCompleted then
+		addon:Print('Quest', questID, 'is', '|cff08bc06COMPLETE|r')
+	else
+		addon:Print('Quest', questID, 'is', '|cffff4444NOT complete|r')
 	end
 end)
 
@@ -183,14 +196,21 @@ addon:RegisterSlash('/paste', function()
 				for line in text:gmatch('[^\r\n]+') do
 					if ChatFrameUtil and ChatFrameUtil.OpenChat then
 						local chat = ChatFrameUtil.OpenChat()
-						chat:SetText(line)
-						chat:SendText(false)
-						chat:Deactivate()
-					elseif ChatEdit_OpenChat and ChatEdit_SendText then
-						local chat = ChatEdit_OpenChat()
-						chat:SetText(line)
-						ChatEdit_SendText(chat, false)
-						ChatEdit_DeactivateChat(chat)
+						if chat then
+							chat:SetText(line)
+							chat:SendText(false)
+							chat:Deactivate()
+						end
+					elseif ChatEdit_ActivateChat and ChatEdit_SendText then
+						local chat = (ChatEdit_ChooseBoxForSend and ChatEdit_ChooseBoxForSend()) or ChatFrame1EditBox
+						if chat then
+							ChatEdit_ActivateChat(chat)
+							chat:SetText(line)
+							ChatEdit_SendText(chat, false)
+							if ChatEdit_DeactivateChat then
+								ChatEdit_DeactivateChat(chat)
+							end
+						end
 					end
 				end
 
@@ -208,18 +228,4 @@ addon:RegisterSlash('/paste', function()
 	end
 
 	pasteFrame:Show()
-end)
-
--- Overview of Colugo commands
-addon:RegisterSlash('/colugo', function()
-	addon:Print('Commands:')
-	print('  |cff88c0d0/clickcast|r (or |cff88c0d0/cb|r) [apply|dump|reset] - Click Casting UI & presets')
-	print('  |cff88c0d0/chatreset|r [fontSize] - Reset and configure Colugo chat tabs')
-	print('  |cff88c0d0/sparkles|r [test|herbs|ore|status] - Toggle gathering node sparkles')
-	print('  |cff88c0d0/alts|r (or |cff88c0d0/profs|r) [all|remove <Name>] - Same-faction alts & professions')
-	print('  |cff88c0d0/ranks|r (or |cff88c0d0/updateranks|r) [check|auto] - Upgrade action bar & click-cast spell ranks')
-	print('  |cff88c0d0/vendor|r (or |cff88c0d0/gvs|r) - Toggle compact vendor list')
-	print('  |cff88c0d0/cvars|r - Re-apply Colugo CVar defaults')
-	print('  |cff88c0d0/tt|r <msg> | |cff88c0d0/cd|r | |cff88c0d0/complete|r <id> | |cff88c0d0/npcid|r | |cff88c0d0/mapid|r | |cff88c0d0/paste|r')
-	print('  |cff88c0d0/rl|r - Reload UI | |cff88c0d0/clear|r - Clear active chat tab')
 end)

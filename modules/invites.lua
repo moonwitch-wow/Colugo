@@ -42,7 +42,9 @@ local function isFriend(guid)
 end
 
 local function isQueued()
-	return QueueStatusButton and QueueStatusButton:IsVisible()
+	return (QueueStatusButton and QueueStatusButton:IsVisible())
+		or (QueueStatusMinimapButton and QueueStatusMinimapButton:IsVisible())
+		or (MiniMapLFGFrame and MiniMapLFGFrame:IsVisible())
 end
 
 local function hideInvitePopup()
@@ -59,12 +61,27 @@ local function hideInvitePopup()
 	end
 end
 
+local function inviteUnitCompat(target)
+	if C_PartyInfo and C_PartyInfo.InviteUnit then
+		C_PartyInfo.InviteUnit(target)
+	elseif InviteUnit then
+		InviteUnit(target)
+	end
+end
+
 local function inviteByGUID(guid)
-	if not guid or isSecret(guid) or not UnitNameFromGUID or not C_PartyInfo or not C_PartyInfo.InviteUnit then
+	if not guid or isSecret(guid) then
 		return
 	end
 
-	local name, realmOrSurname = UnitNameFromGUID(guid)
+	local name, realmOrSurname
+	if UnitNameFromGUID then
+		name, realmOrSurname = UnitNameFromGUID(guid)
+	elseif GetPlayerInfoByGUID then
+		local _, _, _, _, _, charName, charRealm = GetPlayerInfoByGUID(guid)
+		name, realmOrSurname = charName, charRealm
+	end
+
 	if not name then
 		return
 	end
@@ -74,7 +91,7 @@ local function inviteByGUID(guid)
 		name = name .. sep .. realmOrSurname
 	end
 
-	C_PartyInfo.InviteUnit(name)
+	inviteUnitCompat(name)
 end
 
 -- Auto-accept invites from friends & guildies
@@ -129,7 +146,7 @@ addon:RegisterEvent('CHAT_MSG_BN_WHISPER', function(_, _, msg, _, _, _, _, _, _,
 		return
 	end
 
-	if not C_BattleNet or not C_BattleNet.GetAccountInfoByID or not C_PartyInfo or not C_PartyInfo.InviteUnit then
+	if not C_BattleNet or not C_BattleNet.GetAccountInfoByID then
 		return
 	end
 
@@ -150,7 +167,7 @@ addon:RegisterEvent('CHAT_MSG_BN_WHISPER', function(_, _, msg, _, _, _, _, _, _,
 		target = target .. '-' .. gameInfo.realmName
 	end
 
-	C_PartyInfo.InviteUnit(target)
+	inviteUnitCompat(target)
 end)
 
 -- Auto-confirm role checks started by a friend or guildmate (hold Shift to bypass)

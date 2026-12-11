@@ -17,17 +17,29 @@ end
 
 local function getMerchantItem(index)
 	if C_MerchantFrame and C_MerchantFrame.GetItemInfo then
-		return C_MerchantFrame.GetItemInfo(index)
-	elseif GetMerchantItemInfo then
-		local name, texture, price, stackCount, numAvailable, isUsable, extendedCost = GetMerchantItemInfo(index)
+		local info = C_MerchantFrame.GetItemInfo(index)
+		if type(info) == 'table' then
+			return info
+		end
+	end
+	if GetMerchantItemInfo then
+		local name, texture, price, stackCount, numAvailable, r6, r7, r8 = GetMerchantItemInfo(index)
 		if name then
+			-- Classic Era returns 7 values (r6=isUsable, r7=extendedCost);
+			-- MoP Classic / modern returns 8+ values (r6=isPurchasable, r7=isUsable, r8=extendedCost)
+			local isPurchasable, isUsable, extendedCost
+			if r8 ~= nil then
+				isPurchasable, isUsable, extendedCost = r6, r7, r8
+			else
+				isPurchasable, isUsable, extendedCost = true, r6, r7
+			end
 			return {
 				name = name,
 				texture = texture,
 				price = price or 0,
 				stackCount = stackCount or 1,
 				numAvailable = numAvailable or -1,
-				isPurchasable = true,
+				isPurchasable = isPurchasable,
 				isUsable = isUsable,
 				hasExtendedCost = extendedCost,
 			}
@@ -509,12 +521,15 @@ end)
 
 addon:RegisterEvent('MERCHANT_UPDATE', updateVendorView)
 
--- Toggle compact vendor list (/vendor or /gvs)
-addon:RegisterSlash('/vendor', '/gvs', function()
+-- Toggle compact vendor list (/colugo vendor, alias: gvs)
+addon:RegisterCommand('vendor', function()
 	ColugoDB = ColugoDB or {}
 	ColugoDB.vendorShrinker = not isEnabled()
 	addon:Print('Compact vendor list:', ColugoDB.vendorShrinker and '|cff00ff00ON|r' or '|cffff5555OFF|r')
 	if MerchantFrame and MerchantFrame:IsShown() and MerchantFrame_Update then
 		MerchantFrame_Update()
 	end
-end)
+end, {
+	aliases = { 'gvs' },
+	description = 'Toggle compact vendor list',
+})

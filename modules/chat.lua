@@ -237,7 +237,7 @@ local function resetChat(msg)
 		return
 	end
 
-	-- Snapshot current font size before FCF_ResetChatWindows wipes it (or allow `/chatreset <size>`)
+	-- Snapshot current font size before FCF_ResetChatWindows wipes it (or allow `/colugo chat <size>`)
 	local fontSize = tonumber((msg or ''):match('%d+'))
 	if not fontSize or fontSize <= 0 then
 		local _, currentSize = FCF_GetChatWindowInfo(1)
@@ -257,7 +257,7 @@ local function resetChat(msg)
 		or 10
 	for index = 3, maxWindows do
 		local frame = _G['ChatFrame' .. index]
-		if frame then
+		if frame and frame ~= VoiceTranscriptionFrame then
 			FCF_Close(frame)
 		end
 	end
@@ -283,4 +283,9 @@ local function resetChat(msg)
 	addon:Print('Chat tabs configured (Gen, Log, Gld, Grp, Tell, Loot).')
 end
 
-addon:RegisterSlash('/chatreset', '/colugochat', resetChat)
+addon:RegisterCommand('chat', resetChat, {
+	aliases = { 'chatreset' },
+	slash = { '/chatreset' },
+	usage = '[fontSize]',
+	description = 'Reset and configure Colugo chat tabs',
+})

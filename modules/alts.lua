@@ -1,7 +1,7 @@
 local _, addon = ...
 
 -- Tracks your characters per realm & faction (class, level, professions, gold)
--- into ColugoDB.alts so you can view same-faction alts via /alts (/profs)
+-- into ColugoDB.alts so you can view same-faction alts via /colugo alts (profs)
 -- and pick recipients with professions right from the Send Mail window.
 
 local function getClassColorHex(classFile)
@@ -13,8 +13,12 @@ local function getClassColorHex(classFile)
 	end
 
 	local fallback = RAID_CLASS_COLORS and classFile and RAID_CLASS_COLORS[classFile]
-	if fallback and fallback.colorStr then
-		return fallback.colorStr
+	if fallback then
+		if fallback.colorStr then
+			return fallback.colorStr
+		elseif fallback.r and fallback.g and fallback.b then
+			return string.format('ff%02x%02x%02x', math.floor(fallback.r * 255 + 0.5), math.floor(fallback.g * 255 + 0.5), math.floor(fallback.b * 255 + 0.5))
+		end
 	end
 
 	return 'ffffffff'
@@ -55,12 +59,13 @@ local function scanProfessions()
 	local secondary = {}
 
 	if GetProfessions and GetProfessionInfo then
-		local prof1, prof2, arch, fish, cook = GetProfessions()
+		local prof1, prof2, arch, fish, cook, firstAid = GetProfessions()
 		addProfessionSlot(primary, prof1)
 		addProfessionSlot(primary, prof2)
 		addProfessionSlot(secondary, cook)
 		addProfessionSlot(secondary, fish)
 		addProfessionSlot(secondary, arch)
+		addProfessionSlot(secondary, firstAid)
 	elseif GetNumSkillLines and GetSkillLineInfo then
 		local section
 		local primaryHeader = TRADE_SKILLS or 'Professions'
@@ -207,14 +212,14 @@ addon:RegisterEvent('TRADE_SKILL_LIST_UPDATE', saveCurrentCharacter)
 addon:RegisterEvent('TRADE_SKILL_SHOW', saveCurrentCharacter)
 addon:RegisterEvent('PLAYER_MONEY', saveCurrentCharacter)
 
--- Slash command: /alts [all | remove <Name>]  (alias: /profs)
-addon:RegisterSlash('/alts', '/profs', function(msg)
+-- Command: /colugo alts [all | remove <Name>]  (alias: profs)
+addon:RegisterCommand('alts', function(msg)
 	local arg1, arg2 = (msg or ''):match('^%s*(%S*)%s*(%S*)')
 	arg1 = arg1 and arg1:lower() or ''
 
 	if arg1 == 'remove' or arg1 == 'delete' then
 		if not arg2 or arg2 == '' then
-			addon:Print('Usage: /alts remove <CharacterName>')
+			addon:Print('Usage: /colugo alts remove <CharacterName>')
 			return
 		end
 
@@ -248,4 +253,8 @@ addon:RegisterSlash('/alts', '/profs', function(msg)
 	if #alts <= 1 then
 		print('  |cff888888Log into your other ' .. faction .. ' alts once so Colugo can record their professions.|r')
 	end
-end)
+end, {
+	aliases = { 'profs' },
+	usage = '[all|remove <Name>]',
+	description = 'Same-faction alts & professions',
+})

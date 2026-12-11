@@ -1,8 +1,9 @@
-## Interface: 16001, 120100, 120105
+## Interface: 16001, 50500, 50501, 50502, 50503, 50504, 50505, 120100, 120105
 ## Title: Colugo
 ## Author: MoonWitch
 ## Notes: Personal UI utilities, chat setup, slash commands, and click-cast profiles
 ## Version: 1.0.0
+## IconTexture: Interface\AddOns\Colugo\Media\icon.tga
 ## SavedVariables: ColugoDB
 ## SavedVariablesPerCharacter: ColugoCharDB
 
@@ -21,3 +22,5 @@ modules\popups.lua
 modules\invites.lua
 modules\spellranks.lua
 modules\vendor.lua
+modules\maplevels.lua
+modules\options.lua

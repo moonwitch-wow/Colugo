@@ -6,17 +6,31 @@ local _, addon = ...
 local REPAIR_TEXTURE = 136465
 local MAILBOX_TEXTURE = 136459
 
+local function getTrackingInfoCompat(index)
+	if C_Minimap and C_Minimap.GetTrackingInfo then
+		local a, b, c = C_Minimap.GetTrackingInfo(index)
+		if type(a) == 'table' then
+			return a.name, a.texture, a.active
+		end
+		return a, b, c
+	elseif GetTrackingInfo then
+		local name, texture, active = GetTrackingInfo(index)
+		return name, texture, active
+	end
+end
+
 local function findTrackingIndex(localizedName, fallbackTexture)
-	if not C_Minimap or not C_Minimap.GetNumTrackingTypes then
+	local numTypes = (C_Minimap and C_Minimap.GetNumTrackingTypes and C_Minimap.GetNumTrackingTypes())
+		or (GetNumTrackingTypes and GetNumTrackingTypes())
+		or 0
+	if numTypes <= 0 then
 		return
 	end
 
-	for index = 1, C_Minimap.GetNumTrackingTypes() do
-		local info = C_Minimap.GetTrackingInfo(index)
-		if type(info) == 'table' then
-			if (localizedName and info.name == localizedName) or (fallbackTexture and info.texture == fallbackTexture) then
-				return index, info.active
-			end
+	for index = 1, numTypes do
+		local name, texture, active = getTrackingInfoCompat(index)
+		if (localizedName and name == localizedName) or (fallbackTexture and texture == fallbackTexture) then
+			return index, active
 		end
 	end
 end
@@ -24,7 +38,11 @@ end
 local function setTrackingIfChanged(localizedName, fallbackTexture, shouldEnable)
 	local index, isActive = findTrackingIndex(localizedName, fallbackTexture)
 	if index and isActive ~= shouldEnable then
-		C_Minimap.SetTracking(index, shouldEnable)
+		if C_Minimap and C_Minimap.SetTracking then
+			C_Minimap.SetTracking(index, shouldEnable)
+		elseif SetTracking then
+			SetTracking(index, shouldEnable)
+		end
 	end
 end
 

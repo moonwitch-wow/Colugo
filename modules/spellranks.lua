@@ -20,7 +20,10 @@ local function parseRank(subtext)
 	if type(subtext) ~= 'string' or subtext == '' then
 		return nil
 	end
-	return tonumber(subtext:match('%d+'))
+	local rankPrefix = (RANK or 'Rank'):gsub('([%^%$%(%)%%%.%[%]%*%+%-%?])', '%%%1')
+	local rankNum = subtext:match('^' .. rankPrefix .. '%s+(%d+)$')
+		or subtext:match('^Rank%s+(%d+)$')
+	return rankNum and tonumber(rankNum) or nil
 end
 
 local function getSpellNameAndSubtext(spellID)
@@ -29,8 +32,12 @@ local function getSpellNameAndSubtext(spellID)
 		local info = C_Spell.GetSpellInfo(spellID)
 		name = info and info.name
 	end
+	if not name and GetSpellInfo then
+		name = GetSpellInfo(spellID)
+	end
 
-	local subtext = C_Spell and C_Spell.GetSpellSubtext and C_Spell.GetSpellSubtext(spellID)
+	local subtext = (C_Spell and C_Spell.GetSpellSubtext and C_Spell.GetSpellSubtext(spellID))
+		or (GetSpellSubtext and GetSpellSubtext(spellID))
 	return name, subtext
 end
 
@@ -40,6 +47,37 @@ local function scanHighestRanks()
 	local rankBySpellID = {}
 
 	local playerBank = (Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player) or 0
+	local spellItemType = Enum and Enum.SpellBookItemType and Enum.SpellBookItemType.Spell
+
+	local function recordSpell(spellID, name, subtext, slot)
+		if not spellID or not name then
+			return
+		end
+		if (not subtext or subtext == '') then
+			subtext = (C_Spell and C_Spell.GetSpellSubtext and C_Spell.GetSpellSubtext(spellID))
+				or (GetSpellSubtext and GetSpellSubtext(spellID))
+		end
+
+		local rank = parseRank(subtext)
+		if rank and rank > 0 then
+			rankBySpellID[spellID] = {
+				name = name,
+				rank = rank,
+				subtext = subtext,
+			}
+
+			local existing = highestByName[name]
+			if not existing or rank > existing.rank then
+				highestByName[name] = {
+					spellID = spellID,
+					name = name,
+					rank = rank,
+					subtext = subtext,
+					bookSlot = slot,
+				}
+			end
+		end
+	end
 
 	if C_SpellBook and C_SpellBook.GetNumSpellBookSkillLines then
 		for lineIndex = 1, C_SpellBook.GetNumSpellBookSkillLines() do
@@ -48,35 +86,32 @@ local function scanHighestRanks()
 				for slot = skillLine.itemIndexOffset + 1, skillLine.itemIndexOffset + skillLine.numSpellBookItems do
 					local itemInfo = C_SpellBook.GetSpellBookItemInfo(slot, playerBank)
 					if itemInfo
-						and itemInfo.itemType == Enum.SpellBookItemType.Spell
+						and itemInfo.itemType == spellItemType
 						and not itemInfo.isOffSpec
 						and itemInfo.spellID
 						and itemInfo.name
 					then
-						local subtext = itemInfo.subName
-						if (not subtext or subtext == '') and C_Spell and C_Spell.GetSpellSubtext then
-							subtext = C_Spell.GetSpellSubtext(itemInfo.spellID)
+						recordSpell(itemInfo.spellID, itemInfo.name, itemInfo.subName, slot)
+					end
+				end
+			end
+		end
+	elseif GetNumSpellTabs and GetSpellTabInfo and GetSpellBookItemInfo then
+		local bookType = BOOKTYPE_SPELL or 'spell'
+		for tabIndex = 1, GetNumSpellTabs() do
+			local _, _, offset, numSlots, isGuild, offSpecID = GetSpellTabInfo(tabIndex)
+			if not isGuild and (not offSpecID or offSpecID == 0) then
+				for slot = offset + 1, offset + numSlots do
+					local itemType, spellID = GetSpellBookItemInfo(slot, bookType)
+					if itemType == 'SPELL' and spellID then
+						local name, subtext
+						if GetSpellBookItemName then
+							name, subtext = GetSpellBookItemName(slot, bookType)
 						end
-
-						local rank = parseRank(subtext)
-						if rank and rank > 0 then
-							rankBySpellID[itemInfo.spellID] = {
-								name = itemInfo.name,
-								rank = rank,
-								subtext = subtext,
-							}
-
-							local existing = highestByName[itemInfo.name]
-							if not existing or rank > existing.rank then
-								highestByName[itemInfo.name] = {
-									spellID = itemInfo.spellID,
-									name = itemInfo.name,
-									rank = rank,
-									subtext = subtext,
-									bookSlot = slot,
-								}
-							end
+						if not name then
+							name, subtext = getSpellNameAndSubtext(spellID)
 						end
+						recordSpell(spellID, name, subtext, slot)
 					end
 				end
 			end
@@ -89,12 +124,20 @@ end
 local function pickupHighestSpell(entry)
 	local playerBank = (Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player) or 0
 
-	if entry.bookSlot and C_SpellBook and C_SpellBook.PickupSpellBookItem then
-		C_SpellBook.PickupSpellBookItem(entry.bookSlot, playerBank)
-		if GetCursorInfo() == 'spell' then
-			return true
+	if entry.bookSlot then
+		if C_SpellBook and C_SpellBook.PickupSpellBookItem then
+			C_SpellBook.PickupSpellBookItem(entry.bookSlot, playerBank)
+			if GetCursorInfo() == 'spell' then
+				return true
+			end
+			ClearCursor()
+		elseif PickupSpellBookItem then
+			PickupSpellBookItem(entry.bookSlot, BOOKTYPE_SPELL or 'spell')
+			if GetCursorInfo() == 'spell' then
+				return true
+			end
+			ClearCursor()
 		end
-		ClearCursor()
 	end
 
 	if C_Spell and C_Spell.PickupSpell then
@@ -191,12 +234,13 @@ local function runRankUpgrade(mode)
 	end
 
 	-- 2. Scan native Click Casting bindings (C_ClickBindings)
-	if settings.clickCast and C_ClickBindings and C_ClickBindings.GetProfileInfo then
+	local spellBindType = Enum and Enum.ClickBindingType and Enum.ClickBindingType.Spell
+	if settings.clickCast and spellBindType and C_ClickBindings and C_ClickBindings.GetProfileInfo then
 		local profile = C_ClickBindings.GetProfileInfo()
 		local changed = false
 
 		for _, info in ipairs(profile) do
-			if info.type == Enum.ClickBindingType.Spell and type(info.actionID) == 'number' then
+			if info.type == spellBindType and type(info.actionID) == 'number' then
 				local name, currentRank = resolveCurrentInfo(info.actionID)
 				local highest = name and highestByName[name]
 				if highest
@@ -283,8 +327,8 @@ addon:OnLogin(seedKnownRanks)
 addon:RegisterEvent('LEARNED_SPELL_IN_TAB', scheduleAutoUpgrade)
 addon:RegisterEvent('SPELLS_CHANGED', scheduleAutoUpgrade)
 
--- Slash command: /ranks (or /updateranks) [check | auto]
-addon:RegisterSlash('/ranks', '/updateranks', function(msg)
+-- Command: /colugo ranks [check | auto] (alias: updateranks)
+addon:RegisterCommand('ranks', function(msg)
 	local cmd = (msg or ''):match('^%s*(%S*)')
 	cmd = cmd and cmd:lower() or ''
 	local settings = getSettings()
@@ -297,4 +341,8 @@ addon:RegisterSlash('/ranks', '/updateranks', function(msg)
 	else
 		runRankUpgrade('force')
 	end
-end)
+end, {
+	aliases = { 'updateranks' },
+	usage = '[check|auto]',
+	description = 'Upgrade action bar & click-cast spell ranks',
+})

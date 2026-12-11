@@ -25,12 +25,22 @@ local FISHING_SPELLS = {
 	[18248] = true,   -- Artisan Fishing (Forever / Classic)
 	[33095] = true,   -- Master Fishing (TBC)
 	[51294] = true,   -- Grand Master Fishing (Wrath)
+	[88868] = true,   -- Illustrious Grand Master Fishing (Cataclysm)
+	[110410] = true,  -- Zen Master Fishing (MoP)
 	[131474] = true,  -- Fishing (Modern cast)
 	[131476] = true,  -- Fishing (Modern cast variant)
 	[131490] = true,  -- Fishing (Modern channel)
 	[295727] = true,  -- Compressed Ocean Fishing
 	[377895] = true,  -- Ice Fishing
 }
+
+local function getSpellNameCompat(spellID)
+	if C_Spell and C_Spell.GetSpellName then
+		return C_Spell.GetSpellName(spellID)
+	elseif GetSpellInfo then
+		return GetSpellInfo(spellID)
+	end
+end
 
 local function isFishingSpell(spellID)
 	if not spellID then
@@ -39,12 +49,10 @@ local function isFishingSpell(spellID)
 	if FISHING_SPELLS[spellID] then
 		return true
 	end
-	if C_Spell and C_Spell.GetSpellName then
-		local fishingName = C_Spell.GetSpellName(7620) or C_Spell.GetSpellName(131474)
-		local castName = C_Spell.GetSpellName(spellID)
-		if fishingName and castName and castName == fishingName then
-			return true
-		end
+	local fishingName = getSpellNameCompat(7620) or getSpellNameCompat(131474)
+	local castName = getSpellNameCompat(spellID)
+	if fishingName and castName and castName == fishingName then
+		return true
 	end
 	return false
 end
@@ -61,9 +69,25 @@ local storedCVars = {}
 local isFishing = false
 local activeFishingSpell
 
+local function getCVarCompat(name)
+	if C_CVar and C_CVar.GetCVar then
+		return C_CVar.GetCVar(name)
+	elseif GetCVar then
+		return GetCVar(name)
+	end
+end
+
+local function setCVarCompat(name, value)
+	if C_CVar and C_CVar.SetCVar then
+		C_CVar.SetCVar(name, value)
+	elseif SetCVar then
+		SetCVar(name, value)
+	end
+end
+
 local function restoreCVars()
 	for name, value in pairs(storedCVars) do
-		addon:Defer(C_CVar.SetCVar, name, value)
+		addon:Defer(setCVarCompat, name, value)
 		storedCVars[name] = nil
 	end
 end
@@ -160,9 +184,9 @@ local function startFishing()
 	if not isFishing then
 		isFishing = true
 		for name, value in pairs(FISHING_CVARS) do
-			if C_CVar.GetCVar(name) ~= nil then
-				storedCVars[name] = C_CVar.GetCVar(name)
-				addon:Defer(C_CVar.SetCVar, name, value)
+			if getCVarCompat(name) ~= nil then
+				storedCVars[name] = getCVarCompat(name)
+				addon:Defer(setCVarCompat, name, value)
 			end
 		end
 		addon:RegisterEvent('PLAYER_LOGOUT', restoreCVars)

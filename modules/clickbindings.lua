@@ -62,24 +62,42 @@ local function parseModifiers(modString)
 	return mask
 end
 
+local function getSpellInfoCompat(spellIdentifier)
+	if C_Spell and C_Spell.GetSpellInfo then
+		local info = C_Spell.GetSpellInfo(spellIdentifier)
+		if info then
+			return info.name, info.spellID
+		end
+	elseif GetSpellInfo then
+		local name, _, _, _, _, _, spellID = GetSpellInfo(spellIdentifier)
+		return name, spellID
+	end
+end
+
+local function isKnownPlayerSpell(spellID, playerBank)
+	if C_SpellBook and C_SpellBook.IsSpellInSpellBook then
+		return C_SpellBook.IsSpellInSpellBook(spellID, playerBank, false)
+	elseif IsPlayerSpell then
+		return IsPlayerSpell(spellID)
+	elseif IsSpellKnown then
+		return IsSpellKnown(spellID)
+	end
+	return true
+end
+
 local function findHighestKnownSpellID(spellNames)
 	if type(spellNames) == 'string' then
 		spellNames = { spellNames }
 	end
 
-	local playerBank = Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player or 0
+	local playerBank = (Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player) or 0
+	local spellItemType = Enum and Enum.SpellBookItemType and Enum.SpellBookItemType.Spell
 
 	for _, targetName in ipairs(spellNames) do
-		-- 1. Try C_Spell.GetSpellInfo(name), which resolves highest known rank
-		if C_Spell and C_Spell.GetSpellInfo then
-			local info = C_Spell.GetSpellInfo(targetName)
-			if info and info.spellID and C_ClickBindings.CanSpellBeClickBound(info.spellID) then
-				if not C_SpellBook or not C_SpellBook.IsSpellInSpellBook
-					or C_SpellBook.IsSpellInSpellBook(info.spellID, playerBank, false)
-				then
-					return info.spellID, info.name
-				end
-			end
+		-- 1. Try GetSpellInfo(name), which resolves highest known rank
+		local name, spellID = getSpellInfoCompat(targetName)
+		if spellID and C_ClickBindings.CanSpellBeClickBound(spellID) and isKnownPlayerSpell(spellID, playerBank) then
+			return spellID, name
 		end
 
 		-- 2. Scan spellbook for the highest learned rank matching targetName
@@ -91,7 +109,7 @@ local function findHighestKnownSpellID(spellNames)
 					for slot = skillLine.itemIndexOffset + 1, skillLine.itemIndexOffset + skillLine.numSpellBookItems do
 						local itemInfo = C_SpellBook.GetSpellBookItemInfo(slot, playerBank)
 						if itemInfo
-							and itemInfo.itemType == Enum.SpellBookItemType.Spell
+							and itemInfo.itemType == spellItemType
 							and not itemInfo.isOffSpec
 							and itemInfo.name == targetName
 							and itemInfo.spellID
@@ -107,13 +125,35 @@ local function findHighestKnownSpellID(spellNames)
 			if bestSpellID then
 				return bestSpellID, bestName
 			end
+		elseif GetNumSpellTabs and GetSpellTabInfo and GetSpellBookItemInfo then
+			local bookType = BOOKTYPE_SPELL or 'spell'
+			local bestSpellID, bestName
+			for tabIndex = 1, GetNumSpellTabs() do
+				local _, _, offset, numSlots, isGuild, offSpecID = GetSpellTabInfo(tabIndex)
+				if not isGuild and (not offSpecID or offSpecID == 0) then
+					for slot = offset + 1, offset + numSlots do
+						local itemType, id = GetSpellBookItemInfo(slot, bookType)
+						if itemType == 'SPELL' and id then
+							local slotName = GetSpellBookItemName and GetSpellBookItemName(slot, bookType)
+							if slotName == targetName and C_ClickBindings.CanSpellBeClickBound(id) then
+								bestSpellID = id
+								bestName = slotName
+							end
+						end
+					end
+				end
+			end
+
+			if bestSpellID then
+				return bestSpellID, bestName
+			end
 		end
 	end
 end
 
 -- Default unit frame interactions (all classes)
-local INTERACTION_TARGET = Enum.ClickBindingInteraction and Enum.ClickBindingInteraction.Target or 1
-local INTERACTION_MENU = Enum.ClickBindingInteraction and Enum.ClickBindingInteraction.OpenContextMenu or 2
+local INTERACTION_TARGET = Enum and Enum.ClickBindingInteraction and Enum.ClickBindingInteraction.Target or 1
+local INTERACTION_MENU = Enum and Enum.ClickBindingInteraction and Enum.ClickBindingInteraction.OpenContextMenu or 2
 
 local DEFAULT_INTERACTIONS = {
 	{
@@ -133,25 +173,25 @@ local DEFAULT_INTERACTIONS = {
 local CLASS_BINDINGS = {
 	PRIEST = {
 		{ button = 'LeftButton', modifiers = '', spells = { 'Renew' } },
-		{ button = 'RightButton', modifiers = '', spells = { 'Lesser Heal' } },
+		{ button = 'RightButton', modifiers = '', spells = { 'Lesser Heal', 'Heal', 'Flash Heal' } },
 		{ button = 'MiddleButton', modifiers = '', spells = { 'Power Word: Shield' } },
 		{ button = 'MiddleButton', modifiers = 'SHIFT', spells = { 'Resurrection' } },
-		{ button = 'Button4', modifiers = '', spells = { 'Dispel Magic', 'Purify' } },
-		{ button = 'Button4', modifiers = 'SHIFT', spells = { 'Abolish Disease', 'Cure Disease', 'Purify Disease' } },
+		{ button = 'Button4', modifiers = '', spells = { 'Purify', 'Dispel Magic' } },
+		{ button = 'Button4', modifiers = 'SHIFT', spells = { 'Abolish Disease', 'Cure Disease', 'Purify Disease', 'Mass Dispel' } },
 	},
 	PALADIN = {
 		{ button = 'MiddleButton', modifiers = 'SHIFT', spells = { 'Redemption' } },
 		{ button = 'Button4', modifiers = '', spells = { 'Cleanse', 'Purify' } },
-		{ button = 'Button4', modifiers = 'SHIFT', spells = { 'Blessing of Freedom', 'Cleanse Toxins' } },
+		{ button = 'Button4', modifiers = 'SHIFT', spells = { 'Hand of Freedom', 'Blessing of Freedom', 'Cleanse Toxins' } },
 	},
 	DRUID = {
 		{ button = 'MiddleButton', modifiers = 'SHIFT', spells = { 'Revive', 'Rebirth' } },
-		{ button = 'Button4', modifiers = '', spells = { 'Remove Curse', "Nature's Cure", 'Remove Corruption' } },
+		{ button = 'Button4', modifiers = '', spells = { "Nature's Cure", 'Remove Corruption', 'Remove Curse' } },
 		{ button = 'Button4', modifiers = 'SHIFT', spells = { 'Abolish Poison', 'Cure Poison' } },
 	},
 	SHAMAN = {
 		{ button = 'MiddleButton', modifiers = 'SHIFT', spells = { 'Ancestral Spirit' } },
-		{ button = 'Button4', modifiers = '', spells = { 'Cleanse Spirit', 'Purify Spirit', 'Cure Poison' } },
+		{ button = 'Button4', modifiers = '', spells = { 'Purify Spirit', 'Cleanse Spirit', 'Cure Poison' } },
 		{ button = 'Button4', modifiers = 'SHIFT', spells = { 'Cure Disease', 'Purge' } },
 	},
 	MONK = {
@@ -175,7 +215,7 @@ local function formatBinding(button, modifiers)
 end
 
 local function applyClickBindings()
-	if not C_ClickBindings then
+	if not C_ClickBindings or not C_ClickBindings.SetProfileByInfo or not Enum or not Enum.ClickBindingType then
 		addon:Print('C_ClickBindings API is not available on this client.')
 		return
 	end
@@ -243,16 +283,19 @@ local function dumpClickBindings()
 
 	local profile = C_ClickBindings.GetProfileInfo()
 	addon:Print('Current click-cast bindings (' .. #profile .. '):')
+	local bindingType = Enum and Enum.ClickBindingType
+	local interactionType = Enum and Enum.ClickBindingInteraction
+
 	for _, info in ipairs(profile) do
 		local label
-		if info.type == Enum.ClickBindingType.Interaction then
-			label = (info.actionID == Enum.ClickBindingInteraction.Target) and 'Target Unit'
-				or (info.actionID == Enum.ClickBindingInteraction.OpenContextMenu) and 'Open Menu'
+		if bindingType and info.type == bindingType.Interaction then
+			label = (interactionType and info.actionID == interactionType.Target) and 'Target Unit'
+				or (interactionType and info.actionID == interactionType.OpenContextMenu) and 'Open Menu'
 				or ('Interaction #' .. tostring(info.actionID))
-		elseif info.type == Enum.ClickBindingType.Spell then
-			local spellInfo = C_Spell and C_Spell.GetSpellInfo(info.actionID)
-			label = (spellInfo and spellInfo.name or 'Spell') .. ' (' .. info.actionID .. ')'
-		elseif info.type == Enum.ClickBindingType.Macro then
+		elseif bindingType and info.type == bindingType.Spell then
+			local spellName = getSpellInfoCompat(info.actionID)
+			label = (spellName or 'Spell') .. ' (' .. info.actionID .. ')'
+		elseif bindingType and info.type == bindingType.Macro then
 			label = 'Macro: ' .. (GetMacroInfo(info.actionID) or tostring(info.actionID))
 		else
 			label = 'Type ' .. tostring(info.type) .. ' (' .. tostring(info.actionID) .. ')'
@@ -262,7 +305,29 @@ local function dumpClickBindings()
 	end
 end
 
-addon:RegisterSlash('/clickcast', '/cb', function(msg)
+local function toggleClickBindingUI()
+	if not ToggleClickBindingFrame then
+		if C_AddOns and C_AddOns.LoadAddOn then
+			pcall(C_AddOns.LoadAddOn, 'Blizzard_ClickBindingUI')
+		elseif LoadAddOn then
+			pcall(LoadAddOn, 'Blizzard_ClickBindingUI')
+		end
+	end
+
+	if ToggleClickBindingFrame then
+		ToggleClickBindingFrame()
+	elseif ClickBindingFrame and ShowUIPanel and HideUIPanel then
+		if ClickBindingFrame:IsShown() then
+			HideUIPanel(ClickBindingFrame)
+		else
+			ShowUIPanel(ClickBindingFrame)
+		end
+	else
+		addon:Print('Native Click Casting UI is not available on this client.')
+	end
+end
+
+addon:RegisterCommand('clickcast', function(msg)
 	local cmd = (msg or ''):match('^%s*(%S*)')
 	cmd = cmd and cmd:lower() or ''
 
@@ -271,6 +336,10 @@ addon:RegisterSlash('/clickcast', '/cb', function(msg)
 	elseif cmd == 'dump' then
 		dumpClickBindings()
 	elseif cmd == 'reset' then
+		if not C_ClickBindings or not C_ClickBindings.ResetCurrentProfile then
+			addon:Print('C_ClickBindings API is not available on this client.')
+			return
+		end
 		if InCombatLockdown() then
 			addon:Print('Cannot reset Click Casting in combat.')
 			return
@@ -285,6 +354,11 @@ addon:RegisterSlash('/clickcast', '/cb', function(msg)
 			addon:Print('Cannot open Click Casting in combat.')
 			return
 		end
-		ToggleClickBindingFrame()
+		toggleClickBindingUI()
 	end
-end)
+end, {
+	aliases = { 'cb' },
+	slash = true,
+	usage = '[apply|dump|reset]',
+	description = 'Click Casting UI & presets',
+})
