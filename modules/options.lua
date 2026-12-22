@@ -19,7 +19,7 @@ end
 local function ensureTables()
 	ColugoDB = ColugoDB or {}
 	if type(ColugoDB.sparkles) ~= 'table' then
-		ColugoDB.sparkles = { enabled = true, herbs = true, ore = true }
+		ColugoDB.sparkles = { enabled = true, herbs = true, ore = true, quests = true, showUnable = true }
 	end
 	if type(ColugoDB.maplevels) ~= 'table' then
 		ColugoDB.maplevels = { enabled = true, labels = true, header = true, fishing = true, faction = true }
@@ -162,17 +162,17 @@ local function buildPanel()
 	divider:SetPoint('RIGHT', panel, 'RIGHT', -16, 0)
 	divider:SetColorTexture(0.35, 0.42, 0.50, 0.45)
 
-	-- Left Column: Gathering Sparkles & World Map Levels
+	-- Left Column: Gathering & Quest Sparkles + World Map Levels
 	local leftX = 18
 	local y = -76
 
-	createHeader(panel, 'Gathering Sparkles', leftX, y)
+	createHeader(panel, 'Gathering & Quest Sparkles', leftX, y)
 	y = y - 28
 
 	createCheckbox(
 		panel,
-		'Enable gathering node sparkles',
-		'Shows subtle golden glints on nearby herb and ore nodes when their tracking is active.',
+		'Enable gathering & quest sparkles',
+		'Shows a golden halo, rising motes, and twinkling stars on the nearby soft-interact herb, ore, or quest object.',
 		leftX,
 		y,
 		function()
@@ -180,16 +180,18 @@ local function buildPanel()
 		end,
 		function(checked)
 			ensureTables()
-			ColugoDB.sparkles.enabled = not checked
-			addon:RunCommand('sparkles', '')
+			ColugoDB.sparkles.enabled = checked
+			if addon.RefreshSparkles then
+				addon.RefreshSparkles()
+			end
 		end
 	)
 	y = y - 24
 
 	createCheckbox(
 		panel,
-		'Herbs (Find Herbs)',
-		'Sparkle herb nodes while Find Herbs tracking is active.',
+		'Herb sparkles',
+		'Highlight nearby herbs identified by their gathering cursor.',
 		leftX + 16,
 		y,
 		function()
@@ -197,16 +199,18 @@ local function buildPanel()
 		end,
 		function(checked)
 			ensureTables()
-			ColugoDB.sparkles.herbs = not checked
-			addon:RunCommand('sparkles', 'herbs')
+			ColugoDB.sparkles.herbs = checked
+			if addon.RefreshSparkles then
+				addon.RefreshSparkles()
+			end
 		end
 	)
 	y = y - 24
 
 	createCheckbox(
 		panel,
-		'Ore veins (Find Minerals)',
-		'Sparkle ore veins while Find Minerals tracking is active.',
+		'Ore sparkles',
+		'Highlight nearby ore veins identified by their mining cursor.',
 		leftX + 16,
 		y,
 		function()
@@ -214,8 +218,48 @@ local function buildPanel()
 		end,
 		function(checked)
 			ensureTables()
-			ColugoDB.sparkles.ore = not checked
-			addon:RunCommand('sparkles', 'ore')
+			ColugoDB.sparkles.ore = checked
+			if addon.RefreshSparkles then
+				addon.RefreshSparkles()
+			end
+		end
+	)
+	y = y - 24
+
+	createCheckbox(
+		panel,
+		'Quest object sparkles',
+		'Highlight world objects related to an active quest.',
+		leftX + 16,
+		y,
+		function()
+			return ColugoDB.sparkles.quests ~= false
+		end,
+		function(checked)
+			ensureTables()
+			ColugoDB.sparkles.quests = checked
+			if addon.RefreshSparkles then
+				addon.RefreshSparkles()
+			end
+		end
+	)
+	y = y - 24
+
+	createCheckbox(
+		panel,
+		'Show unavailable nodes (dimmed)',
+		'Show a dimmer glow when an object has an unable-to-use cursor (e.g. skill too low).',
+		leftX + 16,
+		y,
+		function()
+			return ColugoDB.sparkles.showUnable ~= false
+		end,
+		function(checked)
+			ensureTables()
+			ColugoDB.sparkles.showUnable = checked
+			if addon.RefreshSparkles then
+				addon.RefreshSparkles()
+			end
 		end
 	)
 	y = y - 30
@@ -223,7 +267,7 @@ local function buildPanel()
 	createActionButton(
 		panel,
 		'Test Sparkles (5s)',
-		'Previews the gathering node sparkle effect in the center of your screen.',
+		'Previews the Twilighter-style halo and sparkle glow in the center of your screen.',
 		leftX + 16,
 		y,
 		150,
@@ -231,7 +275,7 @@ local function buildPanel()
 			addon:RunCommand('sparkles', 'test')
 		end
 	)
-	y = y - 40
+	y = y - 38
 
 	createHeader(panel, 'World Map Levels', leftX, y)
 	y = y - 28
