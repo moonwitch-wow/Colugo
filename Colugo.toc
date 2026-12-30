@@ -13,8 +13,11 @@ modules\slashcommands.lua
 modules\chat.lua
 modules\clickbindings.lua
 modules\sparkles.lua
+modules\npcgossip.lua
 modules\alts.lua
 modules\mail.lua
+modules\baghighlights.lua
+modules\tradeskill.lua
 modules\fishing.lua
 modules\loot.lua
 modules\tracking.lua

@@ -16,8 +16,123 @@ local DEFAULTS = {
 	ore = true,
 	quests = true,
 	showUnable = true,
+	difficultyColors = true,
 	offsetY = DEFAULT_OFFSET_Y,
 }
+
+local GLOW_PALETTES = {
+	gold = {
+		halo = { 1.00, 0.68, 0.16 },
+		motes = { 1.00, 0.86, 0.45 },
+		stars = { 1.00, 0.92, 0.68 },
+	},
+	red = {
+		halo = { 1.00, 0.14, 0.12 },
+		motes = { 1.00, 0.36, 0.32 },
+		stars = { 1.00, 0.62, 0.58 },
+	},
+	orange = {
+		halo = { 1.00, 0.46, 0.10 },
+		motes = { 1.00, 0.66, 0.28 },
+		stars = { 1.00, 0.82, 0.52 },
+	},
+	yellow = {
+		halo = { 1.00, 0.90, 0.12 },
+		motes = { 1.00, 0.96, 0.42 },
+		stars = { 1.00, 0.99, 0.72 },
+	},
+	green = {
+		halo = { 0.18, 0.82, 0.26 },
+		motes = { 0.42, 0.95, 0.48 },
+		stars = { 0.72, 1.00, 0.75 },
+	},
+	gray = {
+		halo = { 0.52, 0.54, 0.58 },
+		motes = { 0.72, 0.74, 0.78 },
+		stars = { 0.88, 0.90, 0.94 },
+	},
+}
+
+local SKILL_LINE_IDS = {
+	herb = { 182, 2944 }, -- Herbalism (+ WoW Forever secondary line)
+	ore = { 186, 2946 },  -- Mining (+ WoW Forever secondary line)
+}
+
+local SKILL_FALLBACK_SPELLS = {
+	herb = { spellID = 2366, fallback = 'Herbalism' },
+	ore = { spellID = 2575, fallback = 'Mining' },
+}
+
+local NODE_REQUIRED_SKILL = {
+	herb = {
+		['peacebloom'] = 1,
+		['silverleaf'] = 1,
+		['earthroot'] = 15,
+		['mageroyal'] = 50,
+		['swiftthistle'] = 50,
+		['briarthorn'] = 70,
+		['stranglekelp'] = 85,
+		['bruiseweed'] = 100,
+		['wild steelbloom'] = 115,
+		['steelbloom'] = 115,
+		['grave moss'] = 120,
+		['kingsblood'] = 125,
+		['nightmare moss'] = 125,
+		['liferoot'] = 150,
+		['fadeleaf'] = 160,
+		['goldthorn'] = 170,
+		["khadgar's whisker"] = 185,
+		['wintersbite'] = 195,
+		['dreamroot'] = 205,
+		['firebloom'] = 205,
+		['purple lotus'] = 210,
+		["arthas' tears"] = 220,
+		['sungrass'] = 230,
+		['blindweed'] = 235,
+		['ghost mushroom'] = 245,
+		['gromsblood'] = 250,
+		['moonroot'] = 250,
+		['star lotus'] = 250,
+		['golden sansam'] = 260,
+		['dreamfoil'] = 270,
+		['mountain silversage'] = 280,
+		['plaguebloom'] = 285,
+		['icecap'] = 290,
+		['black lotus'] = 300,
+	},
+	ore = {
+		['copper vein'] = 1,
+		['tin vein'] = 65,
+		['incendicite mineral vein'] = 65,
+		['silver vein'] = 75,
+		['ooze covered silver vein'] = 75,
+		['lesser bloodstone deposit'] = 75,
+		['iron deposit'] = 125,
+		['cold iron deposit'] = 125,
+		['indurium mineral vein'] = 150,
+		['gold vein'] = 155,
+		['ooze covered gold vein'] = 155,
+		['mithril deposit'] = 175,
+		['ooze covered mithril deposit'] = 175,
+		["fool's gold vein"] = 175,
+		['truesilver deposit'] = 230,
+		['ooze covered truesilver deposit'] = 230,
+		['dark iron deposit'] = 230,
+		['small thorium vein'] = 245,
+		['ooze covered thorium vein'] = 245,
+		['starsilver vein'] = 245,
+		['greater moonstone formation'] = 245,
+		['rich thorium vein'] = 275,
+		['ooze covered rich thorium vein'] = 275,
+		['hakkari thorium vein'] = 275,
+		['heavy thorium vein'] = 300,
+		['small obsidian chunk'] = 305,
+		['large obsidian chunk'] = 305,
+	},
+}
+
+local SKILL_MISS_RECHECK = 5
+local skillCache = {}
 
 local HERB_CURSOR_IDS = {
 	[131018] = true,  -- Interface\Cursor\GatherHerbs.blp
@@ -43,7 +158,6 @@ end
 
 local SOFT_TARGET_CVARS = {
 	SoftTargetInteract = '3',
-	SoftTargetInteractRange = '60',
 	SoftTargetInteractArc = '2',
 	SoftTargetInteractOnlyInRange = '0',
 	SoftTargetNameplateInteract = '1',
@@ -51,8 +165,10 @@ local SOFT_TARGET_CVARS = {
 	SoftTargetLowPriorityIcons = '1',
 }
 
-local MIN_DISTANCE_CVARS = {
-	nameplateGameObjectMaxDistance = 60,
+-- Try highest range first and step down if the client rejects values above its cap
+local MAX_DISTANCE_CVARS = {
+	SoftTargetInteractRange = { 60, 45, 40, 30, 15 },
+	nameplateGameObjectMaxDistance = { 60, 45, 40, 30 },
 }
 
 local cvarApplied = false
@@ -143,15 +259,25 @@ local function applySoftTargetCVars()
 		end
 		safeSetCVar(name, value)
 	end
-	for name, minValue in pairs(MIN_DISTANCE_CVARS) do
+	for name, candidates in pairs(MAX_DISTANCE_CVARS) do
 		local cur = safeGetCVar(name)
 		if cur ~= nil then
-			local num = tonumber(cur)
-			if not num or num < minValue then
+			local curNum = tonumber(cur) or 0
+			local maxCandidate = candidates[1]
+			if curNum < maxCandidate then
 				if settings.savedCVars[name] == nil then
 					settings.savedCVars[name] = cur
 				end
-				safeSetCVar(name, minValue)
+				for _, target in ipairs(candidates) do
+					if target <= curNum then
+						break
+					end
+					safeSetCVar(name, target)
+					local afterNum = tonumber(safeGetCVar(name)) or 0
+					if afterNum > curNum then
+						break
+					end
+				end
 			end
 		end
 	end
@@ -206,6 +332,21 @@ local function createWorldGlow(parent)
 			cycle = -1,
 			duration = 1.1 + i * 0.13,
 		}
+	end
+
+	local function applyPalette(key)
+		local p = GLOW_PALETTES[key] or GLOW_PALETTES.gold
+		halo:SetVertexColor(p.halo[1], p.halo[2], p.halo[3])
+		for _, texture in ipairs(motes) do
+			texture:SetVertexColor(p.motes[1], p.motes[2], p.motes[3])
+		end
+		for _, star in ipairs(stars) do
+			star.texture:SetVertexColor(p.stars[1], p.stars[2], p.stars[3])
+		end
+	end
+
+	glow.SetPalette = function(_, key)
+		applyPalette(key)
 	end
 
 	glow:SetScript('OnShow', function(self)
@@ -480,6 +621,141 @@ local function hideNodeSparkles()
 	end
 end
 
+-- Difficulty classification (red / orange / yellow / green / gray)
+local function normalizeNodeName(name)
+	if type(name) ~= 'string' then
+		return nil
+	end
+	local normalized = name:lower():gsub('\226\128\153', "'"):match('^%s*(.-)%s*$')
+	return (normalized and normalized ~= '') and normalized or nil
+end
+
+local function invalidateSkillCache()
+	wipe(skillCache)
+end
+
+local function getSkillName(kind)
+	local cfg = SKILL_FALLBACK_SPELLS[kind]
+	if not cfg then
+		return nil
+	end
+	local name
+	if C_Spell and C_Spell.GetSpellName then
+		name = safeCall(C_Spell.GetSpellName, cfg.spellID)
+	elseif GetSpellInfo then
+		name = safeCall(GetSpellInfo, cfg.spellID)
+	end
+	return (type(name) == 'string' and name ~= '') and name or cfg.fallback
+end
+
+local function queryGatherSkill(kind)
+	local ids = SKILL_LINE_IDS[kind]
+	if not ids then
+		return nil, nil, nil
+	end
+
+	if C_SkillInfo and C_SkillInfo.GetSkillLineInfoByID then
+		for _, id in ipairs(ids) do
+			local ok, info = pcall(C_SkillInfo.GetSkillLineInfoByID, id)
+			if ok then
+				if isSecret(info) then
+					return true, nil, nil
+				end
+				if type(info) == 'table' then
+					local rank = not isSecret(info.rank) and info.rank or nil
+					local bonus = not isSecret(info.modifier) and (info.modifier or 0) or 0
+					if type(rank) == 'number' then
+						return true, rank, rank + bonus
+					end
+					return true, nil, nil
+				end
+			end
+		end
+		return false, nil, nil
+	end
+
+	if GetNumSkillLines and GetSkillLineInfo then
+		local count = safeCall(GetNumSkillLines)
+		if type(count) ~= 'number' or count <= 0 then
+			return nil, nil, nil
+		end
+		local targetName = getSkillName(kind)
+		local targetLower = targetName and targetName:lower() or nil
+		for i = 1, count do
+			local ok, name, isHeader, _, skillRank, _, skillModifier = pcall(GetSkillLineInfo, i)
+			if ok and not isHeader and type(name) == 'string' and not isSecret(name) then
+				if targetLower and name:lower() == targetLower then
+					if type(skillRank) == 'number' and not isSecret(skillRank) then
+						local mod = (type(skillModifier) == 'number' and not isSecret(skillModifier)) and skillModifier or 0
+						return true, skillRank, skillRank + mod
+					end
+					return true, nil, nil
+				end
+			end
+		end
+		return false, nil, nil
+	end
+
+	return nil, nil, nil
+end
+
+local function getGatherSkill(kind)
+	local cached = skillCache[kind]
+	if cached then
+		if cached.hasProf ~= false or (GetTime() - cached.checkedAt) < SKILL_MISS_RECHECK then
+			return cached.hasProf, cached.base, cached.effective
+		end
+	end
+	local hasProf, base, effective = queryGatherSkill(kind)
+	if hasProf ~= nil then
+		skillCache[kind] = {
+			hasProf = hasProf,
+			base = base,
+			effective = effective,
+			checkedAt = GetTime(),
+		}
+	end
+	return hasProf, base, effective
+end
+
+local function getNodeDifficulty(nodeType, gatherable)
+	if nodeType ~= 'herb' and nodeType ~= 'ore' then
+		return nil
+	end
+
+	local hasProf, baseSkill, effectiveSkill = getGatherSkill(nodeType)
+	if hasProf == false then
+		return 'red'
+	end
+
+	local name = normalizeNodeName(safeCall(UnitName, 'softinteract'))
+	local required = name and NODE_REQUIRED_SKILL[nodeType] and NODE_REQUIRED_SKILL[nodeType][name] or nil
+	if required and type(effectiveSkill) == 'number' and type(baseSkill) == 'number' then
+		if math.max(effectiveSkill, 1) < required then
+			return 'red'
+		end
+		local over = baseSkill - (required > 1 and required or 0)
+		if over < 25 then
+			return 'orange'
+		elseif over < 50 then
+			return 'yellow'
+		elseif over < 100 then
+			return 'green'
+		else
+			return 'gray'
+		end
+	end
+
+	if not gatherable then
+		local inRange = UnitIsInInteractRange and safeCall(UnitIsInInteractRange, 'softinteract')
+		if inRange == true then
+			return 'red'
+		end
+	end
+
+	return nil
+end
+
 local function updateSoftTargetNode()
 	if previewTimer then
 		return
@@ -495,7 +771,22 @@ local function updateSoftTargetNode()
 	local allowed = (nodeType == 'herb' and settings.herbs)
 		or (nodeType == 'ore' and settings.ore)
 		or (nodeType == 'quest' and settings.quests)
-	if not allowed or (not gatherable and not settings.showUnable) then
+	if not allowed then
+		hideNodeSparkles()
+		return
+	end
+
+	local difficulty = getNodeDifficulty(nodeType, gatherable)
+	local cannotGather
+	if difficulty == 'red' then
+		cannotGather = true
+	elseif difficulty ~= nil then
+		cannotGather = false
+	else
+		cannotGather = not gatherable
+	end
+
+	if cannotGather and not settings.showUnable then
 		hideNodeSparkles()
 		return
 	end
@@ -509,10 +800,13 @@ local function updateSoftTargetNode()
 	local host = ensureNodeHost()
 	veil(plate)
 
-	local stateKey = nodeType .. ':' .. (gatherable and '1' or '0')
+	local palette = (settings.difficultyColors and difficulty) or 'gold'
+	local alpha = (not settings.difficultyColors and cannotGather) and 0.65 or 1
+	local stateKey = nodeType .. ':' .. palette .. ':' .. tostring(alpha)
 	if currentNodeState ~= stateKey then
 		currentNodeState = stateKey
-		host.Glow:SetAlpha(gatherable and 1 or 0.65)
+		host.Glow:SetPalette(palette)
+		host.Glow:SetAlpha(alpha)
 	end
 
 	activePlate = plate
@@ -568,9 +862,28 @@ addon:RegisterEvent('VARIABLES_LOADED', function()
 end)
 
 addon:RegisterEvent('PLAYER_ENTERING_WORLD', function()
+	invalidateSkillCache()
 	if getSettings().enabled then
 		applySoftTargetCVars()
 		scheduleNodeUpdate()
+	end
+end)
+
+addon:RegisterEvent('SKILL_LINES_CHANGED', function()
+	invalidateSkillCache()
+	if getSettings().enabled then
+		scheduleNodeUpdate()
+	end
+end)
+
+addon:RegisterEvent('SPELLS_CHANGED', invalidateSkillCache)
+
+addon:RegisterEvent('UNIT_INVENTORY_CHANGED', function(_, _, unit)
+	if unit == 'player' then
+		invalidateSkillCache()
+		if getSettings().enabled then
+			scheduleNodeUpdate()
+		end
 	end
 end)
 
@@ -613,7 +926,7 @@ addon:RegisterEvent('NAME_PLATE_UNIT_REMOVED', function(_, _, unit)
 	end
 end)
 
--- Command: /colugo sparkles [test|herbs|ore|quests|unable|offset <y>|status|on|off] (alias: sparkle)
+-- Command: /colugo sparkles [test [color]|herbs|ore|quests|unable|difficulty|offset <y>|status|on|off] (alias: sparkle)
 addon:RegisterCommand('sparkles', function(msg)
 	local cmd, arg = (msg or ''):match('^%s*(%S*)%s*(.-)%s*$')
 	cmd = cmd and cmd:lower() or ''
@@ -626,8 +939,16 @@ addon:RegisterCommand('sparkles', function(msg)
 		end
 		unveil()
 		local host = ensureNodeHost()
+		local previewColor = (arg and arg ~= '') and arg:lower() or 'gold'
+		if previewColor == 'grey' then
+			previewColor = 'gray'
+		end
+		if not GLOW_PALETTES[previewColor] then
+			previewColor = 'gold'
+		end
 		activePlate = nil
 		currentNodeState = nil
+		host.Glow:SetPalette(previewColor)
 		host.Glow:SetAlpha(1)
 		host:SetParent(UIParent)
 		host:SetFrameStrata('DIALOG')
@@ -635,7 +956,7 @@ addon:RegisterCommand('sparkles', function(msg)
 		host:SetPoint('CENTER', UIParent, 'CENTER', 0, 40)
 		host:Show()
 		host.Glow:Show()
-		addon:Print('Previewing Twilighter-style sparkles for 5 seconds...')
+		addon:Print('Previewing ' .. previewColor .. ' Twilighter-style sparkles for 5 seconds...')
 		previewTimer = C_Timer.NewTimer(5, function()
 			previewTimer = nil
 			hideNodeSparkles()
@@ -665,6 +986,10 @@ addon:RegisterCommand('sparkles', function(msg)
 		settings.showUnable = not settings.showUnable
 		addon:Print('Unavailable node sparkles:', settings.showUnable and '|cff00ff00ON|r' or '|cffff5555OFF|r')
 		scheduleNodeUpdate()
+	elseif cmd == 'difficulty' or cmd == 'diff' or cmd == 'color' or cmd == 'colors' then
+		settings.difficultyColors = not settings.difficultyColors
+		addon:Print('Difficulty sparkle colors:', settings.difficultyColors and '|cff00ff00ON|r' or '|cffff5555OFF|r')
+		scheduleNodeUpdate()
 	elseif cmd == 'offset' or cmd == 'y' then
 		local value = tonumber(arg)
 		if not value then
@@ -685,18 +1010,22 @@ addon:RegisterCommand('sparkles', function(msg)
 			return tostring(val)
 		end
 		addon:Print(string.format(
-			'Sparkles: %s | Herbs: %s | Ore: %s | Quests: %s | Unable: %s | OffsetY: %d',
+			'Sparkles: %s | Herbs: %s | Ore: %s | Quests: %s | Unable: %s | Difficulty: %s | OffsetY: %d',
 			settings.enabled and 'ON' or 'OFF',
 			settings.herbs and 'ON' or 'OFF',
 			settings.ore and 'ON' or 'OFF',
 			settings.quests and 'ON' or 'OFF',
 			settings.showUnable and 'ON' or 'OFF',
+			settings.difficultyColors and 'ON' or 'OFF',
 			settings.offsetY
 		))
+		local nodeType, gatherable = classifySoftInteract()
+		local difficulty = nodeType and getNodeDifficulty(nodeType, gatherable) or nil
 		addon:Print(string.format(
-			'Object: %s | Detected: %s | Plate: %s | Glow: %s | Range CVar: %s | PlateDist CVar: %s | Nameplate CVar: %s',
+			'Object: %s | Detected: %s | Difficulty: %s | Plate: %s | Glow: %s | Range CVar: %s | PlateDist CVar: %s | Nameplate CVar: %s',
 			read(function() return UnitIsGameObject and UnitIsGameObject('softinteract') end),
-			read(function() return classifySoftInteract() end),
+			tostring(nodeType),
+			tostring(difficulty or 'gold'),
 			read(function()
 				local p = getSoftInteractNameplate()
 				return p and p:IsShown() or false
@@ -713,6 +1042,6 @@ addon:RegisterCommand('sparkles', function(msg)
 	end
 end, {
 	aliases = { 'sparkle' },
-	usage = '[test|herbs|ore|quests|unable|offset <y>|status|on|off]',
+	usage = '[test [color]|herbs|ore|quests|unable|difficulty|offset <y>|status|on|off]',
 	description = 'Toggle Twilighter-style gathering & quest sparkles',
 })

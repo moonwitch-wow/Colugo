@@ -119,6 +119,7 @@ local function showFallbackAltMenu(owner, alts)
 	local maxWidth = 200
 
 	for index, alt in ipairs(alts) do
+		local rowAlt = alt
 		local row = fallbackMenu.rows[index]
 		if not row then
 			row = CreateFrame('Button', nil, fallbackMenu)
@@ -132,7 +133,7 @@ local function showFallbackAltMenu(owner, alts)
 			fallbackMenu.rows[index] = row
 		end
 
-		row.text:SetText(addon:FormatAltLabel(alt, false, false))
+		row.text:SetText(addon:FormatAltMailLabel(rowAlt))
 		local width = row.text:GetStringWidth() + 16
 		if width > maxWidth then
 			maxWidth = width
@@ -142,8 +143,11 @@ local function showFallbackAltMenu(owner, alts)
 		row:SetPoint('TOPLEFT', fallbackMenu, 'TOPLEFT', padding, -padding - (index - 1) * rowHeight)
 		row:SetPoint('TOPRIGHT', fallbackMenu, 'TOPRIGHT', -padding, -padding - (index - 1) * rowHeight)
 		row:SetScript('OnClick', function()
-			SendMailNameEditBox:SetText(alt.name)
+			SendMailNameEditBox:SetText(addon:FormatAltFullName(rowAlt))
 			SendMailNameEditBox:ClearFocus()
+			if addon.SetMailAltHighlight then
+				addon:SetMailAltHighlight(rowAlt)
+			end
 			fallbackMenu:Hide()
 		end)
 		row:Show()
@@ -158,6 +162,13 @@ end
 local function openAltPicker(owner)
 	local alts = addon:GetFactionAlts(false)
 	local faction = UnitFactionGroup('player') or ''
+	local function selectAlt(alt)
+		SendMailNameEditBox:SetText(addon:FormatAltFullName(alt))
+		SendMailNameEditBox:ClearFocus()
+		if addon.SetMailAltHighlight then
+			addon:SetMailAltHighlight(alt)
+		end
+	end
 
 	if MenuUtil and MenuUtil.CreateContextMenu then
 		MenuUtil.CreateContextMenu(owner, function(_, rootDescription)
@@ -169,9 +180,9 @@ local function openAltPicker(owner)
 			end
 
 			for _, alt in ipairs(alts) do
-				rootDescription:CreateButton(addon:FormatAltLabel(alt, false, false), function()
-					SendMailNameEditBox:SetText(alt.name)
-					SendMailNameEditBox:ClearFocus()
+				local menuAlt = alt
+				rootDescription:CreateButton(addon:FormatAltMailLabel(menuAlt), function()
+					selectAlt(menuAlt)
 				end)
 			end
 		end)
@@ -199,6 +210,11 @@ local function setupMailUI()
 			end
 		end)
 	end
+	SendMailNameEditBox:HookScript('OnTextChanged', function(_, isUserInput)
+		if isUserInput and addon.SetMailAltHighlight then
+			addon:SetMailAltHighlight(nil)
+		end
+	end)
 
 	-- Update subject live when typing gold/silver/copper
 	for _, box in ipairs({ SendMailMoneyGold, SendMailMoneySilver, SendMailMoneyCopper }) do
@@ -232,7 +248,7 @@ local function setupMailUI()
 		local faction = UnitFactionGroup('player') or ''
 		local alts = addon:GetFactionAlts(false)
 		GameTooltip:SetText(faction .. ' Alts (' .. #alts .. ')', 1, 1, 1)
-		GameTooltip:AddLine('Click to choose a same-faction alt and view professions.', 0.8, 0.8, 0.8, true)
+		GameTooltip:AddLine('Choose an alt to see professions and highlight matching bag items.', 0.8, 0.8, 0.8, true)
 		GameTooltip:Show()
 	end)
 	btn:SetScript('OnLeave', function()
@@ -273,5 +289,8 @@ addon:RegisterEvent('MAIL_CLOSED', function()
 	lastRecipient = nil
 	if fallbackMenu then
 		fallbackMenu:Hide()
+	end
+	if addon.SetMailAltHighlight then
+		addon:SetMailAltHighlight(nil)
 	end
 end)

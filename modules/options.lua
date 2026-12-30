@@ -19,7 +19,7 @@ end
 local function ensureTables()
 	ColugoDB = ColugoDB or {}
 	if type(ColugoDB.sparkles) ~= 'table' then
-		ColugoDB.sparkles = { enabled = true, herbs = true, ore = true, quests = true, showUnable = true }
+		ColugoDB.sparkles = { enabled = true, herbs = true, ore = true, quests = true, showUnable = true, difficultyColors = true }
 	end
 	if type(ColugoDB.maplevels) ~= 'table' then
 		ColugoDB.maplevels = { enabled = true, labels = true, header = true, fishing = true, faction = true }
@@ -247,8 +247,8 @@ local function buildPanel()
 
 	createCheckbox(
 		panel,
-		'Show unavailable nodes (dimmed)',
-		'Show a dimmer glow when an object has an unable-to-use cursor (e.g. skill too low).',
+		'Show unavailable nodes',
+		'Keep showing sparkles on nodes you cannot gather (red when difficulty colors are enabled, or dimmed gold when off).',
 		leftX + 16,
 		y,
 		function()
@@ -257,6 +257,25 @@ local function buildPanel()
 		function(checked)
 			ensureTables()
 			ColugoDB.sparkles.showUnable = checked
+			if addon.RefreshSparkles then
+				addon.RefreshSparkles()
+			end
+		end
+	)
+	y = y - 24
+
+	createCheckbox(
+		panel,
+		'Color by gathering difficulty',
+		'Color herb and ore sparkles by skill difficulty: red (cannot gather), orange, yellow, green, or gray. Off uses gold.',
+		leftX + 16,
+		y,
+		function()
+			return ColugoDB.sparkles.difficultyColors ~= false
+		end,
+		function(checked)
+			ensureTables()
+			ColugoDB.sparkles.difficultyColors = checked
 			if addon.RefreshSparkles then
 				addon.RefreshSparkles()
 			end

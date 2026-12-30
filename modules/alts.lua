@@ -95,9 +95,20 @@ local function scanProfessions()
 	return primary, secondary
 end
 
+local function getCharacterFullName(unit, fallbackName)
+	if NameUtil and NameUtil.GetUnmodifiedUnitFullName then
+		local fullName = NameUtil.GetUnmodifiedUnitFullName(unit)
+		if type(fullName) == 'string' and fullName ~= '' then
+			return fullName
+		end
+	end
+	return fallbackName
+end
+
 local function saveCurrentCharacter()
 	local name = UnitName('player')
 	local realm = GetRealmName()
+	local fullName = getCharacterFullName('player', name)
 	local faction = UnitFactionGroup('player')
 	if not name or not realm or not faction or faction == 'Neutral' then
 		return
@@ -109,6 +120,9 @@ local function saveCurrentCharacter()
 
 	local primary, secondary = scanProfessions()
 	local existing = ColugoDB.alts[realm][name] or {}
+	if (not fullName or fullName == name) and existing.fullName then
+		fullName = existing.fullName
+	end
 
 	-- Don't wipe previously recorded professions if skill lines haven't populated yet during early login
 	if #primary == 0 and existing.professions and #existing.professions > 0 then
@@ -120,6 +134,7 @@ local function saveCurrentCharacter()
 
 	ColugoDB.alts[realm][name] = {
 		name = name,
+		fullName = fullName,
 		realm = realm,
 		class = addon.PLAYER_CLASS,
 		faction = faction,
@@ -195,6 +210,26 @@ function addon:FormatAltLabel(alt, includeSecondary, includeMoney)
 	end
 
 	return line
+end
+
+function addon:FormatAltFullName(alt)
+	return (alt.fullName and alt.fullName ~= '' and alt.fullName) or alt.name
+end
+
+function addon:FormatAltMailLabel(alt)
+	local hex = getClassColorHex(alt.class)
+	local nameText = string.format('|c%s%s|r', hex, self:FormatAltFullName(alt))
+	local professions = self:FormatProfessions(alt.professions)
+	if not professions or professions == '' then
+		professions = '|cff777777No professions|r'
+	else
+		professions = '|cff99ccff' .. professions .. '|r'
+	end
+	local secondary = self:FormatProfessions(alt.secondary)
+	if secondary then
+		professions = professions .. ' |cff888888[' .. secondary .. ']|r'
+	end
+	return nameText .. ' — ' .. professions
 end
 
 addon:OnLogin(saveCurrentCharacter)

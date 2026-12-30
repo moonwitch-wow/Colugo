@@ -25,6 +25,9 @@ Designed to work cleanly alongside **ElvUI / ToxiUI** by handling behavior, auto
   - `Loot` — Loot, Currency, Money, XP, Honor, Reputation, Skills
 - Preserves your existing chat font size across resets (or accepts an explicit size via `/colugo chat <size>`) and re-triggers ElvUI's `Chat:SetupChat()`.
 
+### NPC Interaction Shortcuts (`modules/npcgossip.lua`)
+- Automatically skips preliminary gossip pages for flight masters, vendors, and trainers by selecting their taxi, vendor, or trainer option. Hold **Shift** while interacting to keep the dialogue open.
+
 ### Gathering Node Sparkles (`modules/sparkles.lua`)
 - Displays an animated golden loot-style sparkle cluster on gathering nodes via Blizzard's `softinteract` nameplate.
 - Automatically activates for **Herbs** when **Find Herbs** is enabled, and **Ore Veins** when **Find Minerals** is enabled.
@@ -36,8 +39,12 @@ Designed to work cleanly alongside **ElvUI / ToxiUI** by handling behavior, auto
 
 ### Mail Quality of Life (`modules/mail.lua`)
 - **Auto-subject:** Automatically fills the mail subject when attaching items (`Item Name`, `Item Name x20`, `Item Name (+N more)`) or entering gold (`15g 20s`), without ever overwriting a subject you type manually.
-- **Same-faction Alts picker:** Adds an **Alts** button right next to the **To:** box (ElvUI-skinned) showing your same-faction alts with class colors, level, and professions.
+- **Same-faction Alts picker:** Adds an **Alts** button right next to the **To:** box (ElvUI-skinned) showing full character names (including WoW Forever secondary names) and professions; choosing an alt highlights matching trade goods in your bags.
 - **Remembers last recipient** while the mailbox stays open for fast multi-mail sending.
+
+### Tradeskill Recipe Details (`modules/tradeskill.lua`)
+- Adds crafted item level and the number of crafts supported by current bag reagents to the legacy tradeskill recipe list.
+- After opening a merchant, also shows the craft count possible after buying available gold-priced reagents from its inventory.
 
 ### Auto-Update Spell Ranks (`modules/spellranks.lua`)
 - Automatically upgrades spells on **both** Action Bars (Blizzard & ElvUI) and native **Click Casting** bindings whenever you train a higher rank.
@@ -102,7 +109,7 @@ Designed to work cleanly alongside **ElvUI / ToxiUI** by handling behavior, auto
 
 1. Clone or extract this repository into your WoW AddOns folder as `Colugo` (e.g. `World of Warcraft\_forever_\Interface\AddOns\Colugo`).
 2. Enable **Colugo** on the character select screen.
-3. Log into each alt once so Colugo can record their faction and professions for `/colugo alts` and the Send Mail picker.
+3. Log into each alt once so Colugo can record their full character name, faction, and professions for `/colugo alts` and the Send Mail picker.
 
 ---
 
