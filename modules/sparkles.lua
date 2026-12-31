@@ -162,7 +162,6 @@ local SOFT_TARGET_CVARS = {
 	SoftTargetInteractOnlyInRange = '0',
 	SoftTargetNameplateInteract = '1',
 	SoftTargetIconGameObject = '1',
-	SoftTargetLowPriorityIcons = '1',
 }
 
 -- Try highest range first and step down if the client rejects values above its cap
@@ -246,12 +245,25 @@ local function safeSetCVar(name, value)
 	return false
 end
 
+local function restoreSavedCVar(settings, name)
+	local original = settings.savedCVars[name]
+	if original == nil then
+		return
+	end
+	if original ~= false then
+		safeSetCVar(name, original)
+	end
+	settings.savedCVars[name] = nil
+end
+
 local function applySoftTargetCVars()
 	if InCombatLockdown() then
 		pendingCVarAction = 'apply'
 		return
 	end
 	local settings = getSettings()
+	-- Older versions forced this on, which can show extra overhead icons on NPCs.
+	restoreSavedCVar(settings, 'SoftTargetLowPriorityIcons')
 	for name, value in pairs(SOFT_TARGET_CVARS) do
 		if settings.savedCVars[name] == nil then
 			local cur = safeGetCVar(name)

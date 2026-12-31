@@ -25,9 +25,6 @@ Designed to work cleanly alongside **ElvUI / ToxiUI** by handling behavior, auto
   - `Loot` — Loot, Currency, Money, XP, Honor, Reputation, Skills
 - Preserves your existing chat font size across resets (or accepts an explicit size via `/colugo chat <size>`) and re-triggers ElvUI's `Chat:SetupChat()`.
 
-### NPC Interaction Shortcuts (`modules/npcgossip.lua`)
-- Automatically skips preliminary gossip pages for flight masters, vendors, and trainers by selecting their taxi, vendor, or trainer option. Hold **Shift** while interacting to keep the dialogue open.
-
 ### Gathering Node Sparkles (`modules/sparkles.lua`)
 - Displays an animated golden loot-style sparkle cluster on gathering nodes via Blizzard's `softinteract` nameplate.
 - Automatically activates for **Herbs** when **Find Herbs** is enabled, and **Ore Veins** when **Find Minerals** is enabled.
